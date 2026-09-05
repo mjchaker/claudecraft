@@ -1,10 +1,17 @@
+// Full end-to-end run: chat, a real build task, independent verification of the
+// placed blocks through the client's own world view, then /bot undo and a check
+// that the blocks are gone again. Expects a local server on :25565 with
+// ClaudeCraft installed and "Tester" opped.
+//
+// MC_VERSION selects the protocol mineflayer speaks; it must match the server
+// (or a ViaVersion-backed server). See README "Development & testing".
 const mineflayer = require('mineflayer');
 
 const bot = mineflayer.createBot({
-  host: 'localhost',
-  port: 25565,
+  host: process.env.MC_HOST || 'localhost',
+  port: Number(process.env.MC_PORT || 25565),
   username: 'Tester',
-  version: '1.20.4',
+  version: process.env.MC_VERSION || '26.2',
 });
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -38,6 +45,15 @@ function waitForChat(regex, timeoutMs) {
   });
 }
 
+function countStoneBricks() {
+  const mcData = require('minecraft-data')(bot.version);
+  return bot.findBlocks({
+    matching: mcData.blocksByName.stone_bricks.id,
+    maxDistance: 48,
+    count: 100,
+  });
+}
+
 bot.once('spawn', async () => {
   log('== spawned in world');
   await wait(2000);
@@ -46,13 +62,17 @@ bot.once('spawn', async () => {
   bot.chat('@claude reply with a short greeting');
   log('   reply received:', await waitForChat(/\[Claude\]/, 90000));
 
-  log('== TEST 2: /ask');
+  log('== TEST 2: /ask (cooldown applies, so wait a moment first)');
+  await wait(4000);
   bot.chat('/ask what is 2+2? answer with just the number');
   log('   reply received:', await waitForChat(/\[Claude\]/, 90000));
 
   log('== TEST 3: /bot spawn');
   bot.chat('/bot spawn');
   log('   spawned:', await waitForChat(/Reporting for duty/, 15000));
+
+  const before = countStoneBricks().length;
+  log('   stone_bricks near player before the task:', before);
 
   log('== TEST 4: /bot task (build)');
   bot.chat('/bot task Build a 5x5 platform of STONE_BRICKS on the ground a few blocks away from Tester. Keep it simple - just the flat platform, nothing else.');
@@ -66,24 +86,30 @@ bot.once('spawn', async () => {
   }
 
   log('== TEST 5: verify placed blocks');
-  const mcData = require('minecraft-data')(bot.version);
-  const found = bot.findBlocks({
-    matching: mcData.blocksByName.stone_bricks.id,
-    maxDistance: 48,
-    count: 100,
-  });
+  const found = countStoneBricks();
   log('   stone_bricks blocks found near player:', found.length);
   if (found.length > 0) {
     log('   sample positions:', found.slice(0, 5).map((p) => `${p.x},${p.y},${p.z}`).join('  '));
   }
+  const built = found.length - before >= 20;
 
-  log('== TEST 6: cleanup');
+  log('== TEST 6: /bot undo');
+  bot.chat('/bot undo');
+  log('   reverted:', await waitForChat(/Reverted \d+ blocks/, 60000));
+  await wait(2000);
+  const after = countStoneBricks().length;
+  log('   stone_bricks near player after undo:', after);
+  const undone = after <= before;
+
+  log('== TEST 7: cleanup');
   bot.chat('/bot status');
+  await wait(2000);
+  bot.chat('/claudecraft stats');
   await wait(2000);
   bot.chat('/bot despawn');
   await wait(2000);
 
-  log('== RESULT:', found.length >= 20 ? 'BUILD VERIFIED' : 'BUILD NOT FOUND');
+  log('== RESULT:', built ? 'BUILD VERIFIED' : 'BUILD NOT FOUND', '|', undone ? 'UNDO VERIFIED' : 'UNDO INCOMPLETE');
   bot.quit();
-  process.exit(0);
+  process.exit(built && undone ? 0 : 1);
 });

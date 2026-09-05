@@ -1,31 +1,40 @@
 package dev.claudecraft.bot;
 
 import dev.claudecraft.ClaudeCraftPlugin;
-import dev.claudecraft.LlmService;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Owns the bot entity and the currently running agent task.
+ * Owns the bot entity, the currently running agent task, and the undo journal
+ * of the last finished task.
  */
 public final class BotManager {
 
     private final ClaudeCraftPlugin plugin;
-    private final LlmService llm;
+    private final BlockEditor editor;
     private UUID botId;
-    private BotAgent agent;
+    private volatile BotAgent agent;
+    private volatile List<BlockEditor.Change> lastJournal = List.of();
+    private boolean undoRunning;
 
-    public BotManager(ClaudeCraftPlugin plugin, LlmService llm) {
+    public BotManager(ClaudeCraftPlugin plugin) {
         this.plugin = plugin;
-        this.llm = llm;
+        this.editor = new BlockEditor(plugin);
     }
 
     // ------------------------------------------------------------------
@@ -46,13 +55,14 @@ public final class BotManager {
         }
         EntityType type;
         try {
-            type = EntityType.valueOf(plugin.getConfig().getString("bot.entity-type", "VILLAGER").toUpperCase());
+            type = EntityType.valueOf(plugin.getConfig().getString("bot.entity-type", "VILLAGER")
+                    .trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             type = EntityType.VILLAGER;
         }
-        org.bukkit.util.Vector facing = near.getLocation().getDirection().setY(0);
+        Vector facing = near.getLocation().getDirection().setY(0);
         if (facing.lengthSquared() < 0.01) {
-            facing = new org.bukkit.util.Vector(1, 0, 0);
+            facing = new Vector(1, 0, 0);
         }
         Location loc = near.getLocation().clone().add(facing.normalize().multiply(2.0));
         loc.setY(near.getLocation().getY());
@@ -93,43 +103,104 @@ public final class BotManager {
     // Tasks
     // ------------------------------------------------------------------
 
-    public String startTask(String requester, String task) {
+    public String startTask(CommandSender requester, String task) {
         if (getBot() == null) {
             return "Spawn the bot first with /bot spawn.";
         }
         if (agent != null) {
             return "The bot is already working on a task. Use /bot stop first.";
         }
-        BotTools tools = new BotTools(plugin, this);
-        agent = new BotAgent(plugin, llm, this, tools, task, requester, () -> agent = null);
+        if (undoRunning) {
+            return "The bot is still reverting its last task; try again in a moment.";
+        }
+        String requesterInfo = requester.getName();
+        if (requester instanceof Player p) {
+            Location l = p.getLocation();
+            requesterInfo += " (standing at x=" + l.getBlockX() + " y=" + l.getBlockY() + " z=" + l.getBlockZ() + ")";
+        }
+        BotTools tools = new BotTools(plugin, this, editor);
+        agent = new BotAgent(plugin, plugin.llm(), this, tools, task, requesterInfo, () -> {
+            if (undoEnabled()) {
+                lastJournal = tools.journal();
+            }
+            agent = null;
+        });
         plugin.executor().submit(agent);
         return null;
     }
 
     public String stopTask() {
-        if (agent == null) {
+        BotAgent running = agent;
+        if (running == null) {
             return "The bot is not working on anything.";
         }
-        agent.cancel();
+        running.cancel();
+        return null;
+    }
+
+    /** Reverts every block the last finished task changed, newest change first. Main thread only. */
+    public String undoLastTask() {
+        if (!undoEnabled()) {
+            return "Undo is disabled in the config (bot.undo).";
+        }
+        if (agent != null) {
+            return "The bot is still working; use /bot stop first, then undo when it has finished.";
+        }
+        if (undoRunning) {
+            return "An undo is already in progress.";
+        }
+        List<BlockEditor.Change> journal = lastJournal;
+        if (journal.isEmpty()) {
+            return "Nothing to undo.";
+        }
+        World world = Bukkit.getWorld(journal.get(0).world());
+        if (world == null) {
+            lastJournal = List.of();
+            return "The world the last task built in is no longer loaded.";
+        }
+        List<BlockEditor.Edit> edits = new ArrayList<>(journal.size());
+        for (int i = journal.size() - 1; i >= 0; i--) {
+            BlockEditor.Change c = journal.get(i);
+            edits.add(new BlockEditor.Edit(c.x(), c.y(), c.z(), c.before()));
+        }
+        lastJournal = List.of();
+        undoRunning = true;
+        LivingEntity bot = getBot();
+        Location soundAt = bot == null ? null : bot.getLocation();
+        editor.apply(world, edits, blocksPerTick(), null, soundAt, Sound.BLOCK_STONE_BREAK)
+                .whenComplete((count, error) -> {
+                    undoRunning = false;
+                    if (error != null) {
+                        plugin.getLogger().warning("Undo failed: " + error);
+                        broadcast("I couldn't finish reverting my last task.");
+                    } else {
+                        broadcast("Reverted " + count + " blocks from my last task.");
+                    }
+                });
         return null;
     }
 
     public String status() {
-        if (getBot() == null) {
+        LivingEntity bot = getBot();
+        if (bot == null) {
             return "Bot: not spawned.";
         }
-        LivingEntity bot = getBot();
         Location l = bot.getLocation();
         String pos = "x=" + l.getBlockX() + " y=" + l.getBlockY() + " z=" + l.getBlockZ();
-        if (agent != null) {
-            return "Bot: spawned at " + pos + ", working on: " + agent.task();
+        BotAgent running = agent;
+        if (running != null) {
+            return "Bot: spawned at " + pos + ", working on: " + running.task()
+                    + " (step " + running.iteration() + "/" + running.maxIterations()
+                    + ", " + running.elapsedSeconds() + "s elapsed)";
         }
-        return "Bot: spawned at " + pos + ", idle.";
+        String undo = lastJournal.isEmpty() ? "" : " " + lastJournal.size() + " block changes can be undone.";
+        return "Bot: spawned at " + pos + ", idle." + undo;
     }
 
     public void shutdown() {
-        if (agent != null) {
-            agent.cancel();
+        BotAgent running = agent;
+        if (running != null) {
+            running.cancel();
         }
         LivingEntity bot = getBot();
         if (bot != null) {
@@ -174,5 +245,17 @@ public final class BotManager {
 
     public boolean allowBreaking() {
         return plugin.getConfig().getBoolean("bot.allow-breaking", true);
+    }
+
+    public int blocksPerTick() {
+        return Math.max(1, plugin.getConfig().getInt("bot.blocks-per-tick", 100));
+    }
+
+    public int observeRadius() {
+        return plugin.getConfig().getInt("bot.observe-radius", 10);
+    }
+
+    public boolean undoEnabled() {
+        return plugin.getConfig().getBoolean("bot.undo", true);
     }
 }

@@ -1,10 +1,15 @@
+// Smoke test of the command/chat wiring. Expects a local server on :25565 with
+// ClaudeCraft installed and "Tester" opped (for /bot).
+//
+// MC_VERSION selects the protocol mineflayer speaks; it must match the server
+// (or a ViaVersion-backed server). See README "Development & testing".
 const mineflayer = require('mineflayer');
 
 const bot = mineflayer.createBot({
-  host: 'localhost',
-  port: 25565,
+  host: process.env.MC_HOST || 'localhost',
+  port: Number(process.env.MC_PORT || 25565),
   username: 'Tester',
-  version: '1.20.4',
+  version: process.env.MC_VERSION || '26.2',
 });
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -27,23 +32,31 @@ bot.once('spawn', async () => {
   bot.chat('/ask what is 2+2?');
   await wait(8000);
 
-  log('-- test 3: /bot spawn');
+  log('-- test 3: /ask clear');
+  bot.chat('/ask clear');
+  await wait(2000);
+
+  log('-- test 4: /bot spawn');
   bot.chat('/bot spawn');
   await wait(3000);
 
-  log('-- test 4: /bot status');
+  log('-- test 5: /bot status');
   bot.chat('/bot status');
   await wait(2000);
 
-  log('-- test 5: /bot task');
+  log('-- test 6: /bot task');
   bot.chat('/bot task build a 5x5 stone platform right next to you');
   await wait(15000);
 
-  log('-- test 6: /bot status during/after task');
+  log('-- test 7: /bot status during/after task');
   bot.chat('/bot status');
   await wait(2000);
 
-  log('-- test 7: /bot despawn');
+  log('-- test 8: /claudecraft stats');
+  bot.chat('/claudecraft stats');
+  await wait(2000);
+
+  log('-- test 9: /bot despawn');
   bot.chat('/bot despawn');
   await wait(2000);
 

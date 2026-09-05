@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 public final class BotCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS =
-            List.of("spawn", "despawn", "task", "stop", "say", "status");
+            List.of("spawn", "despawn", "task", "stop", "undo", "say", "status");
 
     private final BotManager botManager;
 
@@ -46,7 +46,7 @@ public final class BotCommand implements CommandExecutor, TabCompleter {
                 if (rest.isBlank()) {
                     yield "Usage: /bot task <description of what to do or build>";
                 }
-                String err = botManager.startTask(sender.getName(), rest);
+                String err = botManager.startTask(sender, rest);
                 if (err == null) {
                     sender.sendMessage(ChatColor.GREEN + "Task given to the bot: " + ChatColor.RESET + rest);
                 }
@@ -56,6 +56,13 @@ public final class BotCommand implements CommandExecutor, TabCompleter {
                 String err = botManager.stopTask();
                 if (err == null) {
                     sender.sendMessage(ChatColor.YELLOW + "Asked the bot to stop after its current step.");
+                }
+                yield err;
+            }
+            case "undo" -> {
+                String err = botManager.undoLastTask();
+                if (err == null) {
+                    sender.sendMessage(ChatColor.YELLOW + "Reverting the last task's block changes...");
                 }
                 yield err;
             }
@@ -87,6 +94,7 @@ public final class BotCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.GRAY + "/bot spawn " + ChatColor.WHITE + "- spawn the bot next to you");
         sender.sendMessage(ChatColor.GRAY + "/bot task <desc> " + ChatColor.WHITE + "- give it a job (e.g. 'build a small oak cabin near me')");
         sender.sendMessage(ChatColor.GRAY + "/bot stop " + ChatColor.WHITE + "- cancel the current task");
+        sender.sendMessage(ChatColor.GRAY + "/bot undo " + ChatColor.WHITE + "- revert every block the last task changed");
         sender.sendMessage(ChatColor.GRAY + "/bot status " + ChatColor.WHITE + "- what is it doing?");
         sender.sendMessage(ChatColor.GRAY + "/bot say <msg> " + ChatColor.WHITE + "- make it talk");
         sender.sendMessage(ChatColor.GRAY + "/bot despawn " + ChatColor.WHITE + "- remove the bot");

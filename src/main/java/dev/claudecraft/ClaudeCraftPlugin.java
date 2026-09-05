@@ -5,6 +5,8 @@ import dev.claudecraft.chat.ChatListener;
 import dev.claudecraft.chat.ChatService;
 import dev.claudecraft.command.AskCommand;
 import dev.claudecraft.command.BotCommand;
+import dev.claudecraft.command.ClaudeCraftCommand;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Objects;
@@ -14,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class ClaudeCraftPlugin extends JavaPlugin {
 
-    private LlmService llmService;
+    private volatile LlmService llmService;
     private ChatService chatService;
     private BotManager botManager;
     private ExecutorService executor;
@@ -23,31 +25,37 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
 
-        executor = Executors.newFixedThreadPool(2, r -> {
-            Thread t = new Thread(r, "ClaudeCraft-LLM");
-            t.setDaemon(true);
-            return t;
-        });
+        // One virtual thread per request: chat replies never queue behind a long
+        // bot task, and blocked HTTP calls cost no platform threads.
+        executor = Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("ClaudeCraft-LLM-", 0).factory());
 
-        try {
-            llmService = new LlmService(this);
-        } catch (Exception e) {
-            getLogger().severe("Failed to initialise the Anthropic client: " + e.getMessage());
+        String error = initLlm();
+        if (error != null) {
+            getLogger().severe("Failed to initialise the Anthropic client: " + error);
             getLogger().severe("Set api-key in config.yml or the ANTHROPIC_API_KEY environment variable.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
 
-        chatService = new ChatService(this, llmService);
-        botManager = new BotManager(this, llmService);
+        chatService = new ChatService(this);
+        botManager = new BotManager(this);
 
-        Objects.requireNonNull(getCommand("ask")).setExecutor(new AskCommand(chatService));
+        command("ask").setExecutor(new AskCommand(chatService));
         BotCommand botCommand = new BotCommand(botManager);
-        Objects.requireNonNull(getCommand("bot")).setExecutor(botCommand);
-        Objects.requireNonNull(getCommand("bot")).setTabCompleter(botCommand);
+        command("bot").setExecutor(botCommand);
+        command("bot").setTabCompleter(botCommand);
+        ClaudeCraftCommand adminCommand = new ClaudeCraftCommand(this);
+        command("claudecraft").setExecutor(adminCommand);
+        command("claudecraft").setTabCompleter(adminCommand);
+
         getServer().getPluginManager().registerEvents(new ChatListener(this, chatService), this);
 
-        getLogger().info("ClaudeCraft enabled. Model: " + getConfig().getString("model"));
+        long sweep = 20L * 60 * 5; // every five minutes
+        getServer().getScheduler().runTaskTimerAsynchronously(this, chatService::expireIdleHistories, sweep, sweep);
+
+        getLogger().info("ClaudeCraft enabled. Chat model: " + llmService.chatModel()
+                + ", bot model: " + llmService.botModel());
     }
 
     @Override
@@ -65,6 +73,28 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
         }
     }
 
+    /**
+     * Re-reads config.yml and rebuilds the API client. Returns an error message,
+     * or null on success. The previous client keeps serving if the new one fails.
+     */
+    public String reload() {
+        reloadConfig();
+        return initLlm();
+    }
+
+    private String initLlm() {
+        try {
+            llmService = new LlmService(this);
+            return null;
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+    }
+
+    private PluginCommand command(String name) {
+        return Objects.requireNonNull(getCommand(name), "command " + name + " missing from plugin.yml");
+    }
+
     public ExecutorService executor() {
         return executor;
     }
@@ -75,5 +105,9 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
 
     public BotManager bots() {
         return botManager;
+    }
+
+    public ChatService chat() {
+        return chatService;
     }
 }

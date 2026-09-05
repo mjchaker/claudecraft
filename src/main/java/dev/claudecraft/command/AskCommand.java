@@ -22,10 +22,21 @@ public final class AskCommand implements CommandExecutor {
             return true;
         }
         if (args.length == 0) {
-            player.sendMessage(ChatColor.YELLOW + "Usage: /" + label + " <message>");
+            player.sendMessage(ChatColor.YELLOW + "Usage: /" + label + " <message>  |  /" + label + " clear");
+            return true;
+        }
+        if (args.length == 1 && isClearWord(args[0])) {
+            boolean had = chatService.clearHistory(player.getUniqueId());
+            player.sendMessage(ChatColor.GRAY + (had
+                    ? "[Claude] Okay, I've forgotten our conversation."
+                    : "[Claude] We hadn't talked yet - nothing to forget."));
             return true;
         }
         chatService.ask(player, String.join(" ", args));
         return true;
+    }
+
+    private static boolean isClearWord(String word) {
+        return word.equalsIgnoreCase("clear") || word.equalsIgnoreCase("reset") || word.equalsIgnoreCase("forget");
     }
 }
