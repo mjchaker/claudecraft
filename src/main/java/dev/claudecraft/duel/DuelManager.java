@@ -6,6 +6,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -25,6 +26,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +49,8 @@ public final class DuelManager implements Listener {
     private boolean coachBusy;
     private int coachCalls;
     private int sinceCoach;
+    /** Claude's latest lines, across duels, so it does not repeat itself. */
+    private final Deque<String> recentLines = new ArrayDeque<>();
 
     public DuelManager(ClaudeCraftPlugin plugin) {
         this.plugin = plugin;
@@ -120,7 +125,7 @@ public final class DuelManager implements Listener {
             return;
         }
         current.tick();
-        int every = Math.max(5, plugin.getConfig().getInt("duel.tactics-seconds", 8)) * 20;
+        int every = Math.max(3, plugin.getConfig().getInt("duel.tactics-seconds", 4)) * 20;
         if (duel == current && current.started() && ++sinceCoach >= every) {
             consultCoach("The fight is on.");
         }
@@ -209,6 +214,11 @@ public final class DuelManager implements Listener {
             mannequin.setImmovable(false);
             hideDescription(mannequin);
         }
+        var maxHealth = body.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHealth != null) {
+            maxHealth.setBaseValue(difficulty.health);
+            body.setHealth(difficulty.health);
+        }
         EntityEquipment gear = body.getEquipment();
         if (gear != null) {
             gear.setItemInMainHand(new ItemStack(difficulty.weapon));
@@ -262,13 +272,15 @@ public final class DuelManager implements Listener {
             }
             return;
         }
-        if (coachCalls >= Math.max(0, plugin.getConfig().getInt("duel.max-calls", 10))) {
+        if (coachCalls >= Math.max(0, plugin.getConfig().getInt("duel.max-calls", 20))) {
             current.setTactic(randomTactic());
             return;
         }
         coachBusy = true;
         coachCalls++;
-        String opponent = current.player.getName(), situation = moment + " " + current.describe();
+        String opponent = current.player.getName(), situation = moment + " " + current.describe()
+                + (recentLines.isEmpty() ? "" : " Lines you already used, so say something different: "
+                        + String.join(" | ", recentLines));
         plugin.executor().submit(() -> {
             DuelCoach.Advice advice = null;
             try {
@@ -292,6 +304,10 @@ public final class DuelManager implements Listener {
         coachBusy = false;
         asked.setTactic(advice == null || advice.tactic() == null ? randomTactic() : advice.tactic());
         if (advice != null && advice.line() != null) {
+            recentLines.addLast(advice.line());
+            if (recentLines.size() > 8) {
+                recentLines.removeFirst();
+            }
             plugin.bots().broadcast(advice.line());
         }
     }

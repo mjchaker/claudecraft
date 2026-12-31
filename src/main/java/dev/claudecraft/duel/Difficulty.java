@@ -6,10 +6,12 @@ import java.util.Locale;
 
 /** How well the bot fights. Speeds are blocks per tick, reach is blocks, damage is half-hearts. */
 enum Difficulty {
-    EASY(0.17, 2.6, 26, 3.0, 0.60, 0, Material.WOODEN_SWORD, null),
-    NORMAL(0.23, 2.9, 17, 5.0, 0.80, 25, Material.IRON_SWORD, "CHAINMAIL"),
-    HARD(0.28, 3.0, 12, 7.0, 0.95, 50, Material.DIAMOND_SWORD, "IRON");
+    EASY(30, 0.17, 2.6, 26, 3.0, 0.60, 0, Material.WOODEN_SWORD, null),
+    NORMAL(40, 0.23, 2.9, 17, 5.0, 0.80, 25, Material.IRON_SWORD, "CHAINMAIL"),
+    HARD(40, 0.28, 3.0, 12, 7.0, 0.95, 50, Material.DIAMOND_SWORD, "IRON");
 
+    /** The bot's health. More than a player's, so a fight lasts long enough to change tactics. */
+    final double health;
     /** Walking speed when pressing forward. */
     final double speed;
     final double reach;
@@ -25,8 +27,9 @@ enum Difficulty {
     /** Armour set prefix, or null for none. */
     final String armour;
 
-    Difficulty(double speed, double reach, int swingTicks, double damage, double accuracy, int critPercent,
+    Difficulty(double health, double speed, double reach, int swingTicks, double damage, double accuracy, int critPercent,
                Material weapon, String armour) {
+        this.health = health;
         this.speed = speed;
         this.reach = reach;
         this.swingTicks = swingTicks;

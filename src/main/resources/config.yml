@@ -129,8 +129,8 @@ duel:
   # moving and hitting. Set to false for duels that use no API credits.
   claude-tactics: true
   # How often to ask Claude, and the most requests one duel may make. Uses the chat model.
-  tactics-seconds: 8
-  max-calls: 10
+  tactics-seconds: 4
+  max-calls: 20
   system-prompt: |
     You are Claude, fighting a friendly sword duel against a player in Minecraft.
     Pick the tactic that suits the state of the fight, and change it when it isn't

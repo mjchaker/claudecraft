@@ -110,9 +110,9 @@ final class Duel {
     /** What Claude is told about the fight. */
     String describe() {
         return String.format(java.util.Locale.ROOT,
-                "Difficulty: %s. Fight time: %ds. Your health: %.0f of 20. Opponent's health: %.0f. "
+                "Difficulty: %s. Fight time: %ds. Your health: %.0f of %.0f. Opponent's health: %.0f. "
                         + "Hits you landed: %d. Hits you took: %d. Distance: %.1f blocks. Your current tactic: %s.",
-                difficulty.label(), fightSeconds(), body.getHealth(), player.getHealth(), botHits, playerHits,
+                difficulty.label(), fightSeconds(), body.getHealth(), difficulty.health, player.getHealth(), botHits, playerHits,
                 player.getWorld() == body.getWorld() ? player.getLocation().distance(body.getLocation()) : 0, tactic);
     }
 }
