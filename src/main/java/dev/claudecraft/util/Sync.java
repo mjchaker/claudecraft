@@ -16,10 +16,14 @@ public final class Sync {
     private Sync() {}
 
     public static <T> T call(Plugin plugin, Callable<T> task) throws Exception {
+        return call(plugin, task, 15);
+    }
+
+    public static <T> T call(Plugin plugin, Callable<T> task, long timeoutSeconds) throws Exception {
         if (Bukkit.isPrimaryThread()) {
             return task.call();
         }
-        return Bukkit.getScheduler().callSyncMethod(plugin, task).get(15, TimeUnit.SECONDS);
+        return Bukkit.getScheduler().callSyncMethod(plugin, task).get(timeoutSeconds, TimeUnit.SECONDS);
     }
 
     public static void run(Plugin plugin, Runnable task) {

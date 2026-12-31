@@ -1,25 +1,43 @@
 name: ClaudeCraft
-version: 1.0.0
+version: 2.0.0
 main: dev.claudecraft.ClaudeCraftPlugin
-api-version: '1.20'
+api-version: '26.4.1'
 description: Chat with Claude in-game and deploy an AI bot that can see its environment and build.
 author: mohamadchaker
 
 commands:
   ask:
-    description: Ask Claude a question.
-    usage: /ask <message>
+    description: Ask Claude a question (or "/ask clear" to forget your conversation).
+    usage: /ask <message> | /ask clear
     aliases: [claude, ai]
     permission: claudecraft.ask
   bot:
     description: Manage the Claude builder bot.
-    usage: /bot <spawn|despawn|task|stop|say|status> [args]
+    usage: /bot <spawn|despawn|task|stop|undo|say|status> [args]
     permission: claudecraft.bot
+  duel:
+    description: Fight the Claude bot.
+    usage: /duel <easy|normal|hard|stop>
+    permission: claudecraft.duel
+  claudecraft:
+    description: ClaudeCraft administration.
+    usage: /claudecraft <reload|stats|version>
+    aliases: [cc]
+    permission: claudecraft.admin
 
 permissions:
   claudecraft.ask:
     description: Allows chatting with Claude.
     default: true
+  claudecraft.bypass-cooldown:
+    description: Exempts a player from the chat cooldown.
+    default: op
   claudecraft.bot:
     description: Allows managing the Claude bot.
+    default: op
+  claudecraft.duel:
+    description: Allows duelling the Claude bot.
+    default: true
+  claudecraft.admin:
+    description: Allows reloading the plugin and viewing API usage statistics.
     default: op

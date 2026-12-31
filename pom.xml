@@ -6,16 +6,18 @@
 
   <groupId>dev.claudecraft</groupId>
   <artifactId>claudecraft</artifactId>
-  <version>1.0.0</version>
+  <version>2.0.0</version>
   <packaging>jar</packaging>
 
   <name>ClaudeCraft</name>
   <description>Spigot plugin: chat with Claude in-game and deploy an AI builder bot.</description>
 
   <properties>
-    <maven.compiler.source>17</maven.compiler.source>
-    <maven.compiler.target>17</maven.compiler.target>
+    <!-- Minecraft 26.1+ servers run on Java 25, and the 26.x Spigot API is compiled for it. -->
+    <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <spigot.version>26.4.1-R0.1-SNAPSHOT</spigot.version>
+    <anthropic.version>2.61.0</anthropic.version>
   </properties>
 
   <repositories>
@@ -23,23 +25,19 @@
       <id>spigotmc-repo</id>
       <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
     </repository>
-    <repository>
-      <id>sonatype</id>
-      <url>https://oss.sonatype.org/content/groups/public/</url>
-    </repository>
   </repositories>
 
   <dependencies>
     <dependency>
       <groupId>org.spigotmc</groupId>
       <artifactId>spigot-api</artifactId>
-      <version>1.20.4-R0.1-SNAPSHOT</version>
+      <version>${spigot.version}</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>com.anthropic</groupId>
       <artifactId>anthropic-java</artifactId>
-      <version>2.34.0</version>
+      <version>${anthropic.version}</version>
     </dependency>
   </dependencies>
 
@@ -48,14 +46,32 @@
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.0</version>
+        <configuration>
+          <release>${maven.compiler.release}</release>
+          <compilerArgs>
+            <arg>-Xlint:deprecation</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.6.0</version>
+        <version>3.6.2</version>
         <executions>
           <execution>
             <phase>package</phase>
             <goals><goal>shade</goal></goals>
             <configuration>
               <createDependencyReducedPom>false</createDependencyReducedPom>
+              <artifactSet>
+                <excludes>
+                  <!-- Annotation-only artifacts already provided by the server. -->
+                  <exclude>org.jetbrains:annotations</exclude>
+                  <exclude>com.google.errorprone:error_prone_annotations</exclude>
+                </excludes>
+              </artifactSet>
               <filters>
                 <filter>
                   <artifact>*:*</artifact>
@@ -63,15 +79,17 @@
                     <exclude>META-INF/*.SF</exclude>
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
+                    <exclude>META-INF/maven/**</exclude>
                   </excludes>
                 </filter>
               </filters>
               <relocations>
-                <!-- NOTE: com.anthropic and the kotlin stdlib are deliberately NOT
+                <!-- NOTE: com.anthropic and the kotlin stdlib/reflect are deliberately NOT
                      relocated. Both are Kotlin and rely on kotlin-reflect metadata,
                      which embeds original class names that shade cannot rewrite;
                      relocating either breaks the SDK at runtime. -->
                 <relocation>
+                  <!-- Jackson (core/databind/annotations/datatype/module-kotlin) and classmate. -->
                   <pattern>com.fasterxml</pattern>
                   <shadedPattern>dev.claudecraft.libs.fasterxml</shadedPattern>
                 </relocation>
@@ -83,16 +101,9 @@
                   <pattern>okio</pattern>
                   <shadedPattern>dev.claudecraft.libs.okio</shadedPattern>
                 </relocation>
-                <!-- NOTE: the kotlin stdlib is deliberately NOT relocated; relocation
-                     corrupts its .kotlin_builtins resource lookup and breaks the SDK
-                     at class-initialisation time. -->
                 <relocation>
                   <pattern>org.slf4j</pattern>
                   <shadedPattern>dev.claudecraft.libs.slf4j</shadedPattern>
-                </relocation>
-                <relocation>
-                  <pattern>org.apache.hc</pattern>
-                  <shadedPattern>dev.claudecraft.libs.apachehc</shadedPattern>
                 </relocation>
                 <relocation>
                   <pattern>com.github.victools</pattern>

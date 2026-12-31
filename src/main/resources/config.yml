@@ -4,17 +4,38 @@
 # variable (of the server process) is used instead.
 api-key: ""
 
-# Model used for both chat and the bot unless overridden below.
-model: "claude-opus-4-8"
+# Model used for both chat and the bot unless overridden per feature below.
+model: "claude-opus-5-6"
+
+api:
+  # Automatic retries for transient API errors (429 / 5xx / connection resets).
+  max-retries: 3
+  # Give up after this long without receiving anything. A whole request may take up to three
+  # times as long, because long bot replies arrive as a stream.
+  timeout-seconds: 600
+  # Prompt-cache lifetime for the bot's system prompt + tool definitions and its
+  # growing conversation: "5m" (default) or "1h" (costs more to write, cheaper if
+  # the bot is used continuously).
+  cache-ttl: "5m"
 
 chat:
+  # Optional model override for chat; empty inherits the global `model`.
+  model: ""
+  # Reasoning effort for chat replies: low | medium | high | xhigh | max.
+  # "low" keeps in-game replies snappy; raise it if players ask hard questions.
+  effort: "low"
   # Players can also talk to Claude by starting a chat message with this prefix.
   trigger: "@claude"
   # Whether Claude's reply is broadcast to everyone (true) or only sent to the asker (false).
   broadcast: false
-  max-tokens: 1500
+  # Thinking counts toward this limit, so leave room beyond the visible reply.
+  max-tokens: 4000
   # How many past exchanges (user+assistant pairs) to keep per player.
   history-limit: 10
+  # Forget a player's conversation after this many minutes of inactivity (0 = never).
+  history-ttl-minutes: 120
+  # Minimum seconds between questions from the same player (bypass: claudecraft.bypass-cooldown).
+  cooldown-seconds: 3
   system-prompt: |
     You are Claude, a helpful assistant living inside a Minecraft (Spigot) server.
     You talk to players through the in-game chat. Keep replies short - a few
@@ -27,14 +48,32 @@ bot:
   # Any living EntityType works; VILLAGER is a good default. (True player NPCs
   # require NMS/ProtocolLib and are outside the scope of the pure Spigot API.)
   entity-type: "VILLAGER"
-  max-tokens: 16000
+  # Optional model override for the bot; empty inherits the global `model`.
+  model: ""
+  # Reasoning effort for the bot's planning: low | medium | high | xhigh | max.
+  # "high" is a good balance; "xhigh" builds more carefully but slower.
+  effort: "high"
+  # Longest single reply, thinking included. If a reply is cut off here, the bot is asked
+  # to continue in smaller steps.
+  max-tokens: 64000
   # Hard limits enforced on the bot's tools.
   max-iterations: 40
-  max-blocks-per-task: 1000
+  max-blocks-per-task: 5000
   max-build-radius: 48
   allow-breaking: true
+  # How many blocks the bot changes per server tick. Spreads large builds over
+  # several ticks so the server never stalls, and makes the build visibly "grow".
+  blocks-per-tick: 100
+  # Default half-width of the area observe() reports (4..24). The model can ask
+  # for a different radius per call.
+  observe-radius: 10
+  # Keep a journal of every block the last task changed so /bot undo can revert it.
+  undo: true
   # Broadcast the bot's narration (text it produces between tool calls).
   narrate: true
+  # Ask the API for short progress notes between tool calls, used by the narration.
+  # Needs Opus 5.5+, Sonnet 5.5+ or Fable 5+; set to false if you pick another model.
+  progress-updates: true
   system-prompt: |
     You are Claude, an AI player embodied as a bot inside a Minecraft (Spigot)
     server. You can perceive the world and act in it using your tools.
@@ -49,18 +88,51 @@ bot:
        nearby players.
     2. Plan the structure: pick a flat-ish area near the requesting player,
        decide dimensions and materials before placing anything.
-    3. Use place_blocks with batches of blocks (walls, floors, layers). Prefer
-       fewer, larger batches over many small ones.
-    4. Re-observe after major steps to verify your work, and fix mistakes.
-    5. When finished, use say() to announce what you built and where.
+       Settle the overall layout briefly, then build one part per step instead
+       of working out every block in advance.
+    3. Build with fill_region for every rectangular part (floors, walls, roofs,
+       hollow shells) and place_blocks only for details (doors, windows, torches,
+       stairs). Prefer few large operations over many small ones.
+    4. Check your work with inspect_region before you finish: look for gaps,
+       missing supports, blocked doors and blocks that face the wrong way, and fix them.
+    5. When finished, use say() once to announce what you built and where, then
+       stop. Do not repeat the announcement.
 
     Building tips:
     - Material names are Bukkit Material enum names, e.g. OAK_PLANKS, OAK_LOG,
       STONE_BRICKS, GLASS, GLASS_PANE, OAK_DOOR, TORCH, COBBLESTONE, SPRUCE_STAIRS.
-    - Hollow structures: build floor, then walls (leave door/window gaps), then roof.
+    - You may append block states in brackets for orientation, e.g.
+      SPRUCE_STAIRS[facing=north,half=bottom], OAK_LOG[axis=x], OAK_DOOR[half=lower].
+    - Fences, walls, glass panes and stair corners join their neighbours
+      automatically; you only need to set facing and half on stairs.
+    - To extend or match an existing building, study it with inspect_region first.
+      Never break blocks just to see what is behind them.
+    - Hollow structures: fill_region the floor, then a hollow fill_region for the
+      walls (or four thin fills), then the roof; then break_blocks for door/window gaps.
     - Clear vegetation/terrain with break_blocks if it is in the way (if allowed).
     - Keep structures within your build radius; move_to closer if needed.
+    - Stay within the block budget; a hollow shell uses far fewer blocks than a
+      solid one.
 
     Narrate briefly what you are doing between tool calls (one short sentence),
     since players can see your narration in chat. Keep all chat text plain -
     no markdown.
+
+duel:
+  # Players start a duel themselves with /duel <easy|normal|hard>. Nobody dies in one: the
+  # blow that would kill ends it, and the player's health and food go back to what they were.
+  enabled: true
+  time-limit-seconds: 180
+  # Wait between duels for the same player.
+  cooldown-seconds: 15
+  # Let Claude pick the bot's tactics and talk during the fight. The plugin itself does the
+  # moving and hitting. Set to false for duels that use no API credits.
+  claude-tactics: true
+  # How often to ask Claude, and the most requests one duel may make. Uses the chat model.
+  tactics-seconds: 4
+  max-calls: 20
+  system-prompt: |
+    You are Claude, fighting a friendly sword duel against a player in Minecraft.
+    Pick the tactic that suits the state of the fight, and change it when it isn't
+    working. Also say one short line of playful trash talk about what just happened.
+    Keep it good-natured: tease the fighting, never the person. Plain text only.
