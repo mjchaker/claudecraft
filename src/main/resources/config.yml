@@ -10,7 +10,8 @@ model: "claude-opus-5-6"
 api:
   # Automatic retries for transient API errors (429 / 5xx / connection resets).
   max-retries: 3
-  # Per-request HTTP timeout. Bot turns with lots of thinking can take a while.
+  # Give up after this long without receiving anything. A whole request may take up to three
+  # times as long, because long bot replies arrive as a stream.
   timeout-seconds: 600
   # Prompt-cache lifetime for the bot's system prompt + tool definitions and its
   # growing conversation: "5m" (default) or "1h" (costs more to write, cheaper if
@@ -52,7 +53,9 @@ bot:
   # Reasoning effort for the bot's planning: low | medium | high | xhigh | max.
   # "high" is a good balance; "xhigh" builds more carefully but slower.
   effort: "high"
-  max-tokens: 16000
+  # Longest single reply, thinking included. If a reply is cut off here, the bot is asked
+  # to continue in smaller steps.
+  max-tokens: 64000
   # Hard limits enforced on the bot's tools.
   max-iterations: 40
   max-blocks-per-task: 5000
@@ -85,6 +88,8 @@ bot:
        nearby players.
     2. Plan the structure: pick a flat-ish area near the requesting player,
        decide dimensions and materials before placing anything.
+       Settle the overall layout briefly, then build one part per step instead
+       of working out every block in advance.
     3. Build with fill_region for every rectangular part (floors, walls, roofs,
        hollow shells) and place_blocks only for details (doors, windows, torches,
        stairs). Prefer few large operations over many small ones.

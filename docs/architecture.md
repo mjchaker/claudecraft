@@ -64,7 +64,8 @@ Standard Messages API tool-use loop, one task per `/bot task`:
      (`is_error` set when the tool reported an `ERROR:`)
 4. Append assistant echo + tool results; repeat until `stop_reason != tool_use`,
    cancellation (`/bot stop`), or the iteration cap (`bot.max-iterations`). `refusal`
-   and `max_tokens` stops are reported in chat.
+   stops are reported in chat. A `max_tokens` stop drops the unfinished reply and asks for a
+   smaller step, at most twice per task.
 
 Failures anywhere are caught as `Throwable`, logged, and reported in chat. Every task logs
 one summary line: steps, wall time, input/cached/output tokens.

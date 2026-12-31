@@ -91,5 +91,7 @@ There is no unit-test suite; verification is end-to-end against a local Paper se
 Default model: `claude-opus-5-6` (config `model`; `chat.model` / `bot.model` override).
 API key resolution: `api-key` in config.yml, falling back to the `ANTHROPIC_API_KEY` env var
 of the server process. Chat uses short `max-tokens` and `effort: low`; the bot loop uses
-adaptive thinking, `effort: high`, and a 16K `max-tokens`. `/claudecraft reload` rebuilds
+adaptive thinking, `effort: high`, and a 64K `max-tokens`.
+Bot replies are streamed (`LlmService#stream`). A reply cut off by `max_tokens` is dropped whole and
+the bot is asked to continue in smaller steps, at most twice per task. `/claudecraft reload` rebuilds
 the client from the config without a restart.

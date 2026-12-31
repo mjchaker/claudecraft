@@ -38,6 +38,14 @@ public final class BotAgent implements Runnable {
     /** One executed tool call, kept in plain form so it can be re-encoded with or without a cache marker. */
     private record ToolResult(String toolUseId, String content, boolean isError) {}
 
+    /** How many over-long replies to recover from in one task; each one costs up to bot.max-tokens. */
+    private static final int MAX_CUT_OFFS = 2;
+
+    private static final String CUT_OFF_NOTE = "Your last reply was cut off because it was too long, so none of it "
+            + "was carried out and no blocks were changed. Do not plan the whole build again. Pick the next part "
+            + "(for example the foundation, or one tower) and build it now with a few tool calls, then continue "
+            + "with the next part in your following reply.";
+
     private final ClaudeCraftPlugin plugin;
     private final LlmService llm;
     private final BotManager manager;
@@ -106,7 +114,7 @@ public final class BotAgent implements Runnable {
     private long[] runLoop() {
         List<Tool> toolDefs = tools.definitions();
         boolean narrate = plugin.getConfig().getBoolean("bot.narrate", true);
-        long maxTokens = plugin.getConfig().getLong("bot.max-tokens", 16000L);
+        long maxTokens = plugin.getConfig().getLong("bot.max-tokens", 64000L);
         // Current models return longer notes between tool calls as thinking blocks whose text
         // is empty unless display is "updates" (which still hides the reasoning itself).
         boolean progressUpdates = narrate && plugin.getConfig().getBoolean("bot.progress-updates", true);
@@ -129,6 +137,8 @@ public final class BotAgent implements Runnable {
                         + "When you are completely done, use say() to announce the result and stop.")
                 .build());
         List<ToolResult> latestResults = List.of();
+        int resultsIndex = -1;
+        int cutOffs = 0;
         long[] totals = new long[3];
 
         for (int i = 0; i < maxIterations; i++) {
@@ -143,7 +153,7 @@ public final class BotAgent implements Runnable {
                     .maxTokens(maxTokens)
                     .systemOfTextBlockParams(List.of(system))
                     .thinking(thinkingConfig.build())
-                    .messages(requestMessages(history, latestResults));
+                    .messages(requestMessages(history, latestResults, resultsIndex));
             if (progressUpdates) {
                 params.putAdditionalHeader("anthropic-beta", "thinking-display-updates-2026-08-18");
             }
@@ -152,12 +162,26 @@ public final class BotAgent implements Runnable {
                 params.addTool(t);
             }
 
-            Message response = llm.client().messages().create(params.build());
+            Message response = llm.stream(params.build(), () -> cancelled);
+            if (response == null) {
+                continue; // cancelled mid-reply; the loop head reports it
+            }
             llm.record(response);
             Usage usage = response.usage();
             totals[0] += usage.inputTokens();
             totals[1] += usage.outputTokens();
             totals[2] += usage.cacheReadInputTokens().orElse(0L);
+
+            if (response.stopReason().map(sr -> sr.equals(StopReason.MAX_TOKENS)).orElse(false)) {
+                if (++cutOffs > MAX_CUT_OFFS) {
+                    manager.broadcast("My plans for this task keep getting too long, so I had to stop. "
+                            + "Try asking for one part at a time.");
+                    return totals;
+                }
+                plugin.getLogger().info("Bot reply was cut off at " + maxTokens + " tokens; asking for a smaller step.");
+                history.add(MessageParam.builder().role(MessageParam.Role.USER).content(CUT_OFF_NOTE).build());
+                continue;
+            }
 
             // The closing text usually repeats what say() has just announced.
             boolean repeatsAnnouncement = tools.announced()
@@ -209,6 +233,7 @@ public final class BotAgent implements Runnable {
 
             StopReason stop = response.stopReason().orElse(null);
             if (stop != null && stop.equals(StopReason.TOOL_USE) && !results.isEmpty()) {
+                resultsIndex = history.size();
                 history.add(toolResultMessage(results, false));
                 latestResults = results;
                 continue;
@@ -219,8 +244,6 @@ public final class BotAgent implements Runnable {
                         .map(c -> " (" + c + ")")
                         .orElse("");
                 manager.broadcast("I can't do that task, sorry" + why + ".");
-            } else if (stop != null && stop.equals(StopReason.MAX_TOKENS)) {
-                manager.broadcast("I ran out of room for this step and had to stop. Try a smaller task.");
             }
             return totals; // done
         }
@@ -230,12 +253,13 @@ public final class BotAgent implements Runnable {
     }
 
     /** The committed transcript, with the newest tool results carrying the moving cache breakpoint. */
-    private List<MessageParam> requestMessages(List<MessageParam> history, List<ToolResult> latestResults) {
+    private List<MessageParam> requestMessages(List<MessageParam> history, List<ToolResult> latestResults,
+                                               int resultsIndex) {
         if (latestResults.isEmpty()) {
             return history;
         }
         List<MessageParam> request = new ArrayList<>(history);
-        request.set(request.size() - 1, toolResultMessage(latestResults, true));
+        request.set(resultsIndex, toolResultMessage(latestResults, true));
         return request;
     }
 
