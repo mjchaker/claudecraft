@@ -67,6 +67,8 @@ cannot conflict with other plugins.
 | `/bot stop` | `claudecraft.bot` (op) | Cancel the current job |
 | `/bot undo` | `claudecraft.bot` (op) | Revert every block the last job changed |
 | `/bot status`, `/bot say <msg>` | `claudecraft.bot` (op) | Inspect / talk |
+| `/duel <easy\|normal\|hard>` | `claudecraft.duel` (everyone) | Fight the bot; nobody dies or loses items to it |
+| `/duel stop` | `claudecraft.duel` | Give up the current duel |
 | `/claudecraft reload` | `claudecraft.admin` (op) | Re-read config.yml and rebuild the API client |
 | `/claudecraft stats` | `claudecraft.admin` (op) | Token usage and prompt-cache hit rate since startup |
 | — | `claudecraft.bypass-cooldown` (op) | Exempt from the chat cooldown |
@@ -90,7 +92,7 @@ cannot conflict with other plugins.
 - Design details: [docs/architecture.md](docs/architecture.md). Contributor/agent notes
   (build constraints, threading rules, shading pitfalls): [CLAUDE.md](CLAUDE.md).
 - End-to-end tests live in [test-client/](test-client/) (mineflayer headless client):
-  `test.js` exercises the command/chat wiring; `live-test.js` runs a full build task,
+  `test.js` exercises the command/chat wiring; `duel-test.js` fights duels; `live-test.js` runs a full build task,
   independently verifies the placed blocks, then checks `/bot undo`. Both expect a local
   Paper 26.4.1 server in `test-server/` (gitignored — it holds your API key and world data).
 - The client's protocol version is `MC_VERSION` (default `26.4.1`). If your installed

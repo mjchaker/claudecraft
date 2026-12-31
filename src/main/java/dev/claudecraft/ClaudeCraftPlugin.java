@@ -6,6 +6,8 @@ import dev.claudecraft.chat.ChatService;
 import dev.claudecraft.command.AskCommand;
 import dev.claudecraft.command.BotCommand;
 import dev.claudecraft.command.ClaudeCraftCommand;
+import dev.claudecraft.command.DuelCommand;
+import dev.claudecraft.duel.DuelManager;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -19,6 +21,7 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
     private volatile LlmService llmService;
     private ChatService chatService;
     private BotManager botManager;
+    private DuelManager duelManager;
     private ExecutorService executor;
 
     @Override
@@ -40,6 +43,7 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
 
         chatService = new ChatService(this);
         botManager = new BotManager(this);
+        duelManager = new DuelManager(this);
 
         command("ask").setExecutor(new AskCommand(chatService));
         BotCommand botCommand = new BotCommand(botManager);
@@ -49,6 +53,11 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
         command("claudecraft").setExecutor(adminCommand);
         command("claudecraft").setTabCompleter(adminCommand);
 
+        DuelCommand duelCommand = new DuelCommand(duelManager);
+        command("duel").setExecutor(duelCommand);
+        command("duel").setTabCompleter(duelCommand);
+
+        getServer().getPluginManager().registerEvents(duelManager, this);
         getServer().getPluginManager().registerEvents(new ChatListener(this, chatService), this);
 
         long sweep = 20L * 60 * 5; // every five minutes
@@ -60,6 +69,9 @@ public final class ClaudeCraftPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (duelManager != null) {
+            duelManager.shutdown();
+        }
         if (botManager != null) {
             botManager.shutdown();
         }

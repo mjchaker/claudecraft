@@ -15,6 +15,10 @@ commands:
     description: Manage the Claude builder bot.
     usage: /bot <spawn|despawn|task|stop|undo|say|status> [args]
     permission: claudecraft.bot
+  duel:
+    description: Fight the Claude bot.
+    usage: /duel <easy|normal|hard|stop>
+    permission: claudecraft.duel
   claudecraft:
     description: ClaudeCraft administration.
     usage: /claudecraft <reload|stats|version>
@@ -31,6 +35,9 @@ permissions:
   claudecraft.bot:
     description: Allows managing the Claude bot.
     default: op
+  claudecraft.duel:
+    description: Allows duelling the Claude bot.
+    default: true
   claudecraft.admin:
     description: Allows reloading the plugin and viewing API usage statistics.
     default: op

@@ -117,3 +117,22 @@ bot:
     Narrate briefly what you are doing between tool calls (one short sentence),
     since players can see your narration in chat. Keep all chat text plain -
     no markdown.
+
+duel:
+  # Players start a duel themselves with /duel <easy|normal|hard>. Nobody dies in one: the
+  # blow that would kill ends it, and the player's health and food go back to what they were.
+  enabled: true
+  time-limit-seconds: 180
+  # Wait between duels for the same player.
+  cooldown-seconds: 15
+  # Let Claude pick the bot's tactics and talk during the fight. The plugin itself does the
+  # moving and hitting. Set to false for duels that use no API credits.
+  claude-tactics: true
+  # How often to ask Claude, and the most requests one duel may make. Uses the chat model.
+  tactics-seconds: 8
+  max-calls: 10
+  system-prompt: |
+    You are Claude, fighting a friendly sword duel against a player in Minecraft.
+    Pick the tactic that suits the state of the fight, and change it when it isn't
+    working. Also say one short line of playful trash talk about what just happened.
+    Keep it good-natured: tease the fighting, never the person. Plain text only.

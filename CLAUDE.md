@@ -67,10 +67,14 @@ for checking signatures.
     `BotTools` (observe / inspect_region / move_to / fill_region / place_blocks / break_blocks /
     say), `BlockEditor` (paced block writes + undo journal), `BlockConnector` (joins fences,
     panes, walls, gates and stair corners after a batch, matching the vanilla rules)
-  - `command/` — `/ask`, `/bot`, `/claudecraft`
+  - `duel/` — `DuelManager` (one duel at a time, rules, Claude requests), `Duel` (state),
+    `Fighter` (per-tick movement and swings), `DuelCoach` (Claude picks a `Tactic` and a chat
+    line). The fighting is local code; never wait on the API inside a duel tick
+  - `command/` — `/ask`, `/bot`, `/duel`, `/claudecraft`
 - `src/main/resources/config.yml` — defaults for models, effort, prompts, safety rails
   (block budget, build radius, iteration cap, blocks per tick, undo)
-- `test-client/` — mineflayer headless-client E2E tests (`test.js` infra, `live-test.js` full)
+- `test-client/` — mineflayer headless-client E2E tests (`test.js` infra, `live-test.js` full,
+  `duel-test.js` duels; free with `duel.claude-tactics: false`)
 
 ## Testing
 

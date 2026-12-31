@@ -115,6 +115,23 @@ Design choices:
 - **Absolute world coordinates everywhere** — the system prompt teaches the convention once
   (`surfaceY + 1` to stand on ground) and every tool uses it consistently.
 
+## Duels (`duel/`)
+
+`/duel <easy|normal|hard>` starts a fight between the player who typed it and the bot. The bot
+fights with a separate, non-persistent `MANNEQUIN` body, so the builder is not disturbed.
+
+- **Fighting is local.** `Fighter` steers and swings once per tick on the main thread. An API reply
+  takes seconds, far longer than a swing, so nothing in a tick waits for one.
+- **Claude picks tactics.** `DuelCoach` sends the state of the fight at the start and every
+  `duel.tactics-seconds`, and gets back a `Tactic` and a chat line. Requests are capped by
+  `duel.max-calls`. If one fails, or `duel.claude-tactics` is off, tactics are random.
+- **Nobody dies.** The blow that would kill either side is cancelled and ends the duel. The player's
+  health and food return to their pre-duel values. Damage from anything else can still kill.
+- **Damage ignores world difficulty.** `Fighter` undoes the scaling so only the duel level matters.
+- **Ends on** a win, `/duel stop`, quitting, leaving the area or world, the time limit, or shutdown.
+
+Spigot and Paper have different `Mannequin` description methods, so that one call is reflective.
+
 ## Threading model
 
 - The Bukkit API is not thread-safe: every world read/write goes through
