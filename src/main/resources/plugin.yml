@@ -1,7 +1,7 @@
 name: ClaudeCraft
 version: 2.0.0
 main: dev.claudecraft.ClaudeCraftPlugin
-api-version: '26.2'
+api-version: '26.4.1'
 description: Chat with Claude in-game and deploy an AI bot that can see its environment and build.
 author: mohamadchaker
 

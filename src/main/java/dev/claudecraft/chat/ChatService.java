@@ -125,7 +125,7 @@ public final class ChatService {
         LlmService llm = plugin.llm();
         MessageCreateParams.Builder b = MessageCreateParams.builder()
                 .model(llm.chatModel())
-                .maxTokens(plugin.getConfig().getLong("chat.max-tokens", 1500L))
+                .maxTokens(plugin.getConfig().getLong("chat.max-tokens", 4000L))
                 .system(plugin.getConfig().getString("chat.system-prompt", "You are a helpful Minecraft assistant.")
                         + "\nYou are currently talking to the player named " + player.getName() + ".")
                 .thinking(ThinkingConfigAdaptive.builder().build());

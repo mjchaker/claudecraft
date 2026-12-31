@@ -16,7 +16,7 @@
     <!-- Minecraft 26.1+ servers run on Java 25, and the 26.x Spigot API is compiled for it. -->
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <spigot.version>26.2-R0.1-SNAPSHOT</spigot.version>
+    <spigot.version>26.4.1-R0.1-SNAPSHOT</spigot.version>
     <anthropic.version>2.61.0</anthropic.version>
   </properties>
 
@@ -24,10 +24,6 @@
     <repository>
       <id>spigotmc-repo</id>
       <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-    </repository>
-    <repository>
-      <id>sonatype</id>
-      <url>https://oss.sonatype.org/content/groups/public/</url>
     </repository>
   </repositories>
 
@@ -62,7 +58,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.6.0</version>
+        <version>3.6.2</version>
         <executions>
           <execution>
             <phase>package</phase>

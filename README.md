@@ -11,7 +11,7 @@ A Spigot plugin that connects your Minecraft server to Claude (Anthropic API):
   and narrates its progress in chat until the job is done. `/bot undo` reverts everything the
   last task changed.
 
-Targets **Minecraft 26.2** (Spigot/Paper, Java 25).
+Targets **Minecraft 26.4.1** (Spigot/Paper, Java 25).
 
 ## How the bot "sees" and acts
 
@@ -49,7 +49,7 @@ cannot conflict with other plugins.
 
 ## Installing
 
-1. Drop `ClaudeCraft-2.0.0.jar` into your server's `plugins/` folder (Spigot/Paper 26.2, Java 25).
+1. Drop `ClaudeCraft-2.0.0.jar` into your server's `plugins/` folder (Spigot/Paper 26.4.1, Java 25).
 2. Provide an API key either by:
    - setting `api-key` in `plugins/ClaudeCraft/config.yml`, or
    - exporting `ANTHROPIC_API_KEY` in the environment of the server process.
@@ -72,7 +72,7 @@ cannot conflict with other plugins.
 
 ## Configuration highlights (`config.yml`)
 
-- `model` — defaults to `claude-opus-5`; `chat.model` / `bot.model` override it per feature.
+- `model` — defaults to `claude-opus-5-6`; `chat.model` / `bot.model` override it per feature.
 - `chat.effort` / `bot.effort` — reasoning effort (`low` … `max`). Chat defaults to `low` for
   snappy replies, the bot to `high`.
 - `api.max-retries`, `api.timeout-seconds`, `api.cache-ttl` (`5m` or `1h` prompt cache).
@@ -91,9 +91,9 @@ cannot conflict with other plugins.
 - End-to-end tests live in [test-client/](test-client/) (mineflayer headless client):
   `test.js` exercises the command/chat wiring; `live-test.js` runs a full build task,
   independently verifies the placed blocks, then checks `/bot undo`. Both expect a local
-  Paper 26.2 server in `test-server/` (gitignored — it holds your API key and world data).
-- The client's protocol version is `MC_VERSION` (default `26.2`). If your installed
-  `minecraft-data` does not yet know 26.2, run the server with ViaVersion and set
+  Paper 26.4.1 server in `test-server/` (gitignored — it holds your API key and world data).
+- The client's protocol version is `MC_VERSION` (default `26.4.1`). If your installed
+  `minecraft-data` does not yet know 26.4.1, run the server with ViaVersion and set
   `MC_VERSION=26.1`, or upgrade `mineflayer`/`minecraft-data`.
 
 ## Notes

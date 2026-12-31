@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class LlmService {
 
-    public static final String DEFAULT_MODEL = "claude-opus-5";
+    public static final String DEFAULT_MODEL = "claude-opus-5-6";
 
     private final AnthropicClient client;
     private final String chatModel;

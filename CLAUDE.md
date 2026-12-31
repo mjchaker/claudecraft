@@ -10,7 +10,7 @@ world and builds via a tool-use loop. See `docs/architecture.md` for the full de
 mvn package        # requires JDK 25; output: target/ClaudeCraft-<version>.jar (shaded)
 ```
 
-Targets `org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT` (`plugin.yml` `api-version: '26.2'`).
+Targets `org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT` (`plugin.yml` `api-version: '26.4.1'`).
 Minecraft 26.1+ requires Java 25, so `maven.compiler.release` is 25.
 
 If the Spigot/Paper Maven repositories are unreachable (some sandboxes block them), the
@@ -27,7 +27,7 @@ for checking signatures.
   breaks the SDK at runtime with `ClassNotFoundException`/`ExceptionInInitializerError`.
   The other deps (Jackson, OkHttp, Okio, slf4j, victools, …) ARE relocated under
   `dev.claudecraft.libs.*`.
-- **maven-shade-plugin must stay ≥ 3.6.0** — older versions fail on Jackson's Java-22
+- **maven-shade-plugin must stay ≥ 3.6.2** — 3.6.0 cannot read Java 25 class files, and older ones fail on Jackson's Java-22
   multi-release class files.
 - **All Bukkit/world access must run on the main server thread.** LLM calls run on the
   plugin's executor (`ClaudeCraftPlugin#executor()`, one virtual thread per request); world
@@ -44,6 +44,9 @@ for checking signatures.
 - **At most 4 `cache_control` breakpoints per request.** `BotAgent` uses two: one on the
   system prompt (covers the tool definitions that precede it) and a moving one on the newest
   tool-result message. Old tool results are re-encoded *without* a marker each request.
+- **Narration comes from two places:** `text` blocks and, on current models, progress-update
+  `thinking` blocks. The latter are empty unless `BotAgent` sends `display: "updates"` with
+  its beta header (config `bot.progress-updates`).
 - **Thinking config:** adaptive only (`ThinkingConfigAdaptive`); `budget_tokens` is rejected
   by current models. Effort goes through `OutputConfig.effort`, never a top-level field.
 - **`org.bukkit.Sound` is an interface in 26.x**, not an enum: use static field access
@@ -72,19 +75,19 @@ for checking signatures.
 
 There is no unit-test suite; verification is end-to-end against a local Paper server:
 
-1. Create `test-server/` (gitignored) with a Paper 26.2 jar, `eula=true`,
+1. Create `test-server/` (gitignored) with a Paper 26.4.1 jar, `eula=true`,
    `online-mode=false`, and the built plugin in `plugins/`.
 2. Provide a real key via `plugins/ClaudeCraft/config.yml` or `ANTHROPIC_API_KEY`.
-3. `cd test-client && npm install && MC_VERSION=26.2 node live-test.js` — joins as "Tester"
+3. `cd test-client && npm install && MC_VERSION=26.4.1 node live-test.js` — joins as "Tester"
    (needs op via server console for `/bot`), exercises chat, a build task, independent block
-   verification, and `/bot undo`. If `minecraft-data` lacks 26.2, use ViaVersion on the
+   verification, and `/bot undo`. If `minecraft-data` lacks 26.4.1, use ViaVersion on the
    server and `MC_VERSION=26.1`.
 
 **`test-server/` is gitignored because it contains the API key — never commit it.**
 
 ## Config & models
 
-Default model: `claude-opus-5` (config `model`; `chat.model` / `bot.model` override).
+Default model: `claude-opus-5-6` (config `model`; `chat.model` / `bot.model` override).
 API key resolution: `api-key` in config.yml, falling back to the `ANTHROPIC_API_KEY` env var
 of the server process. Chat uses short `max-tokens` and `effort: low`; the bot loop uses
 adaptive thinking, `effort: high`, and a 16K `max-tokens`. `/claudecraft reload` rebuilds

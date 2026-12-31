@@ -107,6 +107,13 @@ public final class BotAgent implements Runnable {
         List<Tool> toolDefs = tools.definitions();
         boolean narrate = plugin.getConfig().getBoolean("bot.narrate", true);
         long maxTokens = plugin.getConfig().getLong("bot.max-tokens", 16000L);
+        // Current models return longer notes between tool calls as thinking blocks whose text
+        // is empty unless display is "updates" (which still hides the reasoning itself).
+        boolean progressUpdates = narrate && plugin.getConfig().getBoolean("bot.progress-updates", true);
+        ThinkingConfigAdaptive.Builder thinkingConfig = ThinkingConfigAdaptive.builder();
+        if (progressUpdates) {
+            thinkingConfig.display(ThinkingConfigAdaptive.Display.of("updates"));
+        }
         TextBlockParam system = TextBlockParam.builder()
                 .text(plugin.getConfig().getString("bot.system-prompt", "You are a Minecraft bot."))
                 .cacheControl(llm.cacheControl())
@@ -135,8 +142,11 @@ public final class BotAgent implements Runnable {
                     .model(llm.botModel())
                     .maxTokens(maxTokens)
                     .systemOfTextBlockParams(List.of(system))
-                    .thinking(ThinkingConfigAdaptive.builder().build())
+                    .thinking(thinkingConfig.build())
                     .messages(requestMessages(history, latestResults));
+            if (progressUpdates) {
+                params.putAdditionalHeader("anthropic-beta", "thinking-display-updates-2026-08-18");
+            }
             llm.botOutput().ifPresent(params::outputConfig);
             for (Tool t : toolDefs) {
                 params.addTool(t);
@@ -162,11 +172,16 @@ public final class BotAgent implements Runnable {
                 });
                 // Thinking blocks must be echoed back verbatim (with signatures) when
                 // thinking is combined with tool use.
-                block.thinking().ifPresent(thinking -> assistantEcho.add(ContentBlockParam.ofThinking(
-                        ThinkingBlockParam.builder()
-                                .thinking(thinking.thinking())
-                                .signature(thinking.signature())
-                                .build())));
+                block.thinking().ifPresent(thinking -> {
+                    assistantEcho.add(ContentBlockParam.ofThinking(
+                            ThinkingBlockParam.builder()
+                                    .thinking(thinking.thinking())
+                                    .signature(thinking.signature())
+                                    .build()));
+                    if (progressUpdates && !thinking.thinking().isBlank()) {
+                        manager.broadcast(thinking.thinking().trim());
+                    }
+                });
                 block.redactedThinking().ifPresent(redacted -> assistantEcho.add(
                         ContentBlockParam.ofRedactedThinking(
                                 RedactedThinkingBlockParam.builder().data(redacted.data()).build())));

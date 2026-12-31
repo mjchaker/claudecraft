@@ -11,7 +11,7 @@ const bot = mineflayer.createBot({
   host: process.env.MC_HOST || 'localhost',
   port: Number(process.env.MC_PORT || 25565),
   username: 'Tester',
-  version: process.env.MC_VERSION || '26.2',
+  version: process.env.MC_VERSION || '26.4.1',
 });
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
