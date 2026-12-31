@@ -10,6 +10,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -27,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * The bot's skills: everything the agent can do in the world. Each tool is
@@ -41,6 +43,8 @@ public final class BotTools {
     private static final int MAX_OBSERVE_RADIUS = 24;
     private static final int MAX_LISTED_GROUPS = 40;
     private static final int MAX_MOVE_DISTANCE = 128;
+    private static final int MAX_INSPECT_VOLUME = 12_000;
+    private static final int MAX_INSPECT_SIDE = 64;
     private static final int MAX_FILL_ITERATIONS = 1_000_000;
 
     private final ClaudeCraftPlugin plugin;
@@ -48,6 +52,7 @@ public final class BotTools {
     private final BlockEditor editor;
     private final List<BlockEditor.Change> journal = Collections.synchronizedList(new ArrayList<>());
     private final AtomicInteger blockBudgetUsed = new AtomicInteger();
+    private volatile boolean announced;
 
     public BotTools(ClaudeCraftPlugin plugin, BotManager manager, BlockEditor editor) {
         this.plugin = plugin;
@@ -82,6 +87,20 @@ public final class BotTools {
                         "description", "Optional half-width of the observed square in blocks (default "
                                 + manager.observeRadius() + "). Larger is slower and uses more tokens.")),
                 List.of()));
+
+        tools.add(tool("inspect_region",
+                "See every block in a box, layer by layer from the bottom up, as character grids with a "
+                        + "legend that includes direction and shape (stairs, logs, doors, slabs). Use it to check "
+                        + "your own work for gaps and wrongly turned blocks, to look inside or under things "
+                        + "without breaking them, and to study an existing building before extending or "
+                        + "matching it. At most " + MAX_INSPECT_VOLUME + " blocks and " + MAX_INSPECT_SIDE
+                        + " per side in one call; inspect only the part you need.",
+                Map.of(
+                        "from", Map.of("type", "string",
+                                "description", "One corner as \"x,y,z\" absolute block coordinates."),
+                        "to", Map.of("type", "string",
+                                "description", "The opposite corner as \"x,y,z\" (inclusive).")),
+                List.of("from", "to")));
 
         tools.add(tool("move_to",
                 "Walk/float to a position in the world. Use this to get within build range of the "
@@ -165,6 +184,7 @@ public final class BotTools {
         try {
             return switch (name) {
                 case "observe" -> observe(input);
+                case "inspect_region" -> inspectRegion(input);
                 case "move_to" -> moveTo(input);
                 case "fill_region" -> fillRegion(input);
                 case "place_blocks" -> placeBlocks(input);
@@ -183,6 +203,11 @@ public final class BotTools {
         synchronized (journal) {
             journal.clear();
         }
+    }
+
+    /** True if the bot has announced something in chat and has not changed any block since. */
+    boolean announced() {
+        return announced;
     }
 
     private int budgetRemaining() {
@@ -316,7 +341,7 @@ public final class BotTools {
                 .append(rows);
 
         // Notable (non-terrain) blocks, aggregated per material with a bounding box.
-        int yLo = Math.max(o.minY(), o.by() - 6), yHi = Math.min(o.maxY() - 1, o.by() + 12);
+        int yLo = Math.max(o.minY(), o.by() - 6), yHi = Math.min(o.maxY() - 1, o.by() + 48);
         Map<Material, int[]> groups = new LinkedHashMap<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
@@ -362,8 +387,146 @@ public final class BotTools {
             }
         }
 
+        sb.append("\nUse inspect_region to see their exact layout.");
         sb.append("\n\nBlock budget remaining for this task: ").append(budgetRemaining());
         return sb.toString();
+    }
+
+    // ------------------------------------------------------------------
+    // inspect_region
+    // ------------------------------------------------------------------
+
+    private static final String GRID_SYMBOLS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    /** States worth showing the model; joins between fences, panes and walls are handled for it. */
+    private static final Set<String> SHOWN_STATES = Set.of("facing", "axis", "half", "type", "shape", "part",
+            "hinge", "open", "rotation", "face", "hanging", "layers", "lit");
+
+    private String inspectRegion(JsonValue input) throws Exception {
+        int[] a = parseCoords(field(input, "from"));
+        int[] b = parseCoords(field(input, "to"));
+        if (a == null || b == null) {
+            return "ERROR: 'from' and 'to' must be \"x,y,z\" with integer coordinates.";
+        }
+        int x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]);
+        int z1 = Math.min(a[2], b[2]), z2 = Math.max(a[2], b[2]);
+        long sx = x2 - (long) x1 + 1, sz = z2 - (long) z1 + 1;
+        long sy = Math.abs(a[1] - (long) b[1]) + 1;
+        if (sx > MAX_INSPECT_SIDE || sy > MAX_INSPECT_SIDE || sz > MAX_INSPECT_SIDE
+                || sx * sy * sz > MAX_INSPECT_VOLUME) {
+            return "ERROR: region " + sx + "x" + sy + "x" + sz + " is too large to inspect in one call (max "
+                    + MAX_INSPECT_VOLUME + " blocks, " + MAX_INSPECT_SIDE + " per side). Inspect a smaller part.";
+        }
+
+        List<String> problem = new ArrayList<>();
+        int[] yRange = new int[2];
+        String[] cells = Sync.call(plugin, () -> {
+            LivingEntity bot = manager.getBot();
+            if (bot == null) {
+                problem.add("ERROR: the bot entity no longer exists.");
+                return null;
+            }
+            Location loc = bot.getLocation();
+            World w = loc.getWorld();
+            int far = Math.max(Math.max(Math.abs(x1 - loc.getBlockX()), Math.abs(x2 - loc.getBlockX())),
+                    Math.max(Math.abs(z1 - loc.getBlockZ()), Math.abs(z2 - loc.getBlockZ())));
+            if (far > MAX_MOVE_DISTANCE) {
+                problem.add("ERROR: that region is " + far + " blocks away; move_to closer first.");
+                return null;
+            }
+            yRange[0] = Math.max(w.getMinHeight(), Math.min(a[1], b[1]));
+            yRange[1] = Math.min(w.getMaxHeight() - 1, Math.max(a[1], b[1]));
+            if (yRange[0] > yRange[1]) {
+                problem.add("ERROR: that region is outside the world's height limits.");
+                return null;
+            }
+            String[] out = new String[(int) (sx * sz) * (yRange[1] - yRange[0] + 1)];
+            int i = 0;
+            for (int y = yRange[0]; y <= yRange[1]; y++) {
+                for (int z = z1; z <= z2; z++) {
+                    for (int x = x1; x <= x2; x++) {
+                        Block block = w.getBlockAt(x, y, z);
+                        out[i++] = block.getType().isAir() ? null : block.getBlockData().getAsString();
+                    }
+                }
+            }
+            return out;
+        });
+        return cells == null ? problem.get(0) : renderLayers(cells, x1, x2, yRange[0], yRange[1], z1, z2);
+    }
+
+    /** Worker thread: one grid per layer, with runs of identical layers written once. */
+    private static String renderLayers(String[] cells, int x1, int x2, int y1, int y2, int z1, int z2) {
+        Map<String, Character> legend = new LinkedHashMap<>();
+        StringBuilder layers = new StringBuilder();
+        String previous = null;
+        int firstSame = y1;
+        int i = 0;
+        for (int y = y1; y <= y2; y++) {
+            StringBuilder grid = new StringBuilder();
+            boolean empty = true;
+            for (int z = z1; z <= z2; z++) {
+                grid.append("\nz=").append(z).append(' ');
+                for (int x = x1; x <= x2; x++) {
+                    String cell = cells[i++];
+                    if (cell == null) {
+                        grid.append('.');
+                        continue;
+                    }
+                    empty = false;
+                    String name = shortState(cell);
+                    Character symbol = legend.get(name);
+                    if (symbol == null) {
+                        symbol = legend.size() < GRID_SYMBOLS.length() ? GRID_SYMBOLS.charAt(legend.size()) : '?';
+                        if (symbol != '?') {
+                            legend.put(name, symbol);
+                        }
+                    }
+                    grid.append(symbol);
+                }
+            }
+            String layer = empty ? " empty" : grid.toString();
+            if (!layer.equals(previous)) {
+                appendLayer(layers, previous, firstSame, y - 1);
+                previous = layer;
+                firstSame = y;
+            }
+        }
+        appendLayer(layers, previous, firstSame, y2);
+
+        StringBuilder sb = new StringBuilder("Columns run west to east, x=").append(x1).append("..").append(x2)
+                .append("; rows run north to south. '.' is air");
+        sb.append(legend.size() == GRID_SYMBOLS.length() ? ", '?' is a block beyond the legend.\nLegend:" : ".\nLegend:");
+        legend.forEach((name, symbol) -> sb.append(' ').append(symbol).append('=').append(name).append(';'));
+        return sb.append(layers).toString();
+    }
+
+    private static void appendLayer(StringBuilder sb, String layer, int from, int to) {
+        if (layer != null) {
+            sb.append("\ny=").append(from);
+            if (to > from) {
+                sb.append("..").append(to).append(" (each)");
+            }
+            sb.append(':').append(layer);
+        }
+    }
+
+    /** "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,...]" becomes "OAK_STAIRS[facing=east,half=bottom]". */
+    private static String shortState(String full) {
+        int bracket = full.indexOf('[');
+        String name = (bracket < 0 ? full : full.substring(0, bracket));
+        name = name.substring(name.indexOf(':') + 1).toUpperCase(Locale.ROOT);
+        if (bracket < 0) {
+            return name;
+        }
+        StringBuilder states = new StringBuilder();
+        for (String pair : full.substring(bracket + 1, full.length() - 1).split(",")) {
+            String key = pair.substring(0, pair.indexOf('='));
+            if (SHOWN_STATES.contains(key) && !pair.equals("shape=straight") && !pair.equals("open=false")) {
+                states.append(states.isEmpty() ? "" : ",").append(pair);
+            }
+        }
+        return states.isEmpty() ? name : name + "[" + states + "]";
     }
 
     private static void appendRun(StringBuilder row, String key, int run) {
@@ -392,11 +555,19 @@ public final class BotTools {
             "PINK_PETALS", "WILDFLOWERS", "LEAF_LITTER", "BUSH", "FIREFLY_BUSH", "CACTUS_FLOWER",
             "SHORT_DRY_GRASS", "TALL_DRY_GRASS", "TORCHFLOWER", "PITCHER_PLANT");
 
+    /** Shaped or worked blocks, which only builds (or generated structures) contain. */
+    private static final Pattern CRAFTED = Pattern.compile(
+            "BRICK|TILES|STAIRS|SLAB|_WALL|MOSSY_|POLISHED_|CHISELED_|CUT_|BLOCK_OF_|_PILLAR");
+
     /** Name-pattern classification so renamed/added blocks across versions do not need code changes. */
     private static boolean isNaturalTerrain(Material m) {
         String n = m.name();
+        if (CRAFTED.matcher(n).find()) {
+            return false;
+        }
+        // Logs are listed even though trees have them: many builds use them for frames and walls.
         return NATURAL_EXACT.contains(n)
-                || n.endsWith("_LEAVES") || n.endsWith("_LOG") || n.endsWith("_SAPLING")
+                || n.endsWith("_LEAVES") || n.endsWith("_SAPLING")
                 || n.endsWith("_ORE") || n.endsWith("_TULIP") || n.contains("GRASS")
                 || n.contains("AZALEA") || n.contains("CORAL") || n.endsWith("_ROOTS")
                 || n.startsWith("CAVE_") || n.contains("AMETHYST") || n.contains("MOSS")
@@ -652,13 +823,17 @@ public final class BotTools {
                 addError(errors, overBudget + " blocks skipped because the block budget for this task is exhausted");
             }
             submitted[0] = edits.size();
-            return editor.apply(w, edits, manager.blocksPerTick(), manager.undoEnabled() ? journal : null, loc, sound);
+            return editor.apply(w, edits, manager.blocksPerTick(), manager.undoEnabled() ? journal : null,
+                    true, loc, sound);
         });
         if (pending == null) {
             return "ERROR: the bot entity no longer exists.";
         }
         int changed = pending.get(120, TimeUnit.SECONDS);
         blockBudgetUsed.addAndGet(changed);
+        if (changed > 0) {
+            announced = false;
+        }
         return summary(verb, changed, submitted[0] - changed, errors);
     }
 
@@ -672,6 +847,7 @@ public final class BotTools {
             return "ERROR: 'message' is required.";
         }
         manager.botSay(message);
+        announced = true;
         return "Said it in chat.";
     }
 

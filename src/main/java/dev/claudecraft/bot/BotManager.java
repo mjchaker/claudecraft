@@ -1,6 +1,7 @@
 package dev.claudecraft.bot;
 
 import dev.claudecraft.ClaudeCraftPlugin;
+import dev.claudecraft.util.ChatText;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -167,7 +168,7 @@ public final class BotManager {
         undoRunning = true;
         LivingEntity bot = getBot();
         Location soundAt = bot == null ? null : bot.getLocation();
-        editor.apply(world, edits, blocksPerTick(), null, soundAt, Sound.BLOCK_STONE_BREAK)
+        editor.apply(world, edits, blocksPerTick(), null, false, soundAt, Sound.BLOCK_STONE_BREAK)
                 .whenComplete((count, error) -> {
                     undoRunning = false;
                     if (error != null) {
@@ -219,11 +220,16 @@ public final class BotManager {
 
     /** Thread-safe broadcast with the bot's chat prefix. */
     public void broadcast(String message) {
-        String line = ChatColor.GOLD + "<" + botName() + "> " + ChatColor.RESET + message;
+        String text = ChatText.plain(message);
+        if (text.isEmpty()) {
+            return;
+        }
+        String prefix = ChatColor.GOLD + "<" + botName() + "> " + ChatColor.RESET;
+        Runnable send = () -> text.lines().forEach(line -> Bukkit.broadcastMessage(prefix + line.trim()));
         if (Bukkit.isPrimaryThread()) {
-            Bukkit.broadcastMessage(line);
+            send.run();
         } else {
-            Bukkit.getScheduler().runTask(plugin, () -> Bukkit.broadcastMessage(line));
+            Bukkit.getScheduler().runTask(plugin, send);
         }
     }
 
@@ -240,7 +246,7 @@ public final class BotManager {
     }
 
     public int maxBlocksPerTask() {
-        return plugin.getConfig().getInt("bot.max-blocks-per-task", 1000);
+        return plugin.getConfig().getInt("bot.max-blocks-per-task", 5000);
     }
 
     public boolean allowBreaking() {

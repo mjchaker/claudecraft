@@ -159,6 +159,10 @@ public final class BotAgent implements Runnable {
             totals[1] += usage.outputTokens();
             totals[2] += usage.cacheReadInputTokens().orElse(0L);
 
+            // The closing text usually repeats what say() has just announced.
+            boolean repeatsAnnouncement = tools.announced()
+                    && response.stopReason().map(sr -> sr.equals(StopReason.END_TURN)).orElse(false);
+
             List<ContentBlockParam> assistantEcho = new ArrayList<>();
             List<ToolResult> results = new ArrayList<>();
 
@@ -166,7 +170,7 @@ public final class BotAgent implements Runnable {
                 block.text().ifPresent(text -> {
                     assistantEcho.add(ContentBlockParam.ofText(
                             TextBlockParam.builder().text(text.text()).build()));
-                    if (narrate && !text.text().isBlank()) {
+                    if (narrate && !repeatsAnnouncement && !text.text().isBlank()) {
                         manager.broadcast(text.text().trim());
                     }
                 });

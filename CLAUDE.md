@@ -64,8 +64,9 @@ for checking signatures.
   - `chat/` — per-player conversations with cooldown + idle expiry (`ChatService`),
     `@claude` chat trigger (`ChatListener`)
   - `bot/` — `BotManager` (entity + task lifecycle + undo), `BotAgent` (tool-use loop),
-    `BotTools` (observe / move_to / fill_region / place_blocks / break_blocks / say),
-    `BlockEditor` (paced block writes + undo journal)
+    `BotTools` (observe / inspect_region / move_to / fill_region / place_blocks / break_blocks /
+    say), `BlockEditor` (paced block writes + undo journal), `BlockConnector` (joins fences,
+    panes, walls, gates and stair corners after a batch, matching the vanilla rules)
   - `command/` — `/ask`, `/bot`, `/claudecraft`
 - `src/main/resources/config.yml` — defaults for models, effort, prompts, safety rails
   (block budget, build radius, iteration cap, blocks per tick, undo)

@@ -23,6 +23,7 @@ The bot runs a tool-use loop against the Anthropic Messages API. Its skills (too
 | `move_to` | Walks/floats the bot to a coordinate (animated, tick-by-tick) |
 | `fill_region` | Fills a box between two corners with one material (`hollow` for shells); one call for a whole floor, wall or roof |
 | `place_blocks` | Places individual blocks (`"x,y,z,MATERIAL"` or `"x,y,z,OAK_STAIRS[facing=north]"`) for details |
+| `inspect_region` | Shows every block in a box, layer by layer, with directions and shapes, so the bot can check its own work or study an existing building |
 | `break_blocks` | Clears blocks (never bedrock; can be disabled in config) |
 | `say` | Talks in server chat |
 

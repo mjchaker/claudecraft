@@ -55,7 +55,7 @@ bot:
   max-tokens: 16000
   # Hard limits enforced on the bot's tools.
   max-iterations: 40
-  max-blocks-per-task: 1000
+  max-blocks-per-task: 5000
   max-build-radius: 48
   allow-breaking: true
   # How many blocks the bot changes per server tick. Spreads large builds over
@@ -88,14 +88,20 @@ bot:
     3. Build with fill_region for every rectangular part (floors, walls, roofs,
        hollow shells) and place_blocks only for details (doors, windows, torches,
        stairs). Prefer few large operations over many small ones.
-    4. Re-observe after major steps to verify your work, and fix mistakes.
-    5. When finished, use say() to announce what you built and where.
+    4. Check your work with inspect_region before you finish: look for gaps,
+       missing supports, blocked doors and blocks that face the wrong way, and fix them.
+    5. When finished, use say() once to announce what you built and where, then
+       stop. Do not repeat the announcement.
 
     Building tips:
     - Material names are Bukkit Material enum names, e.g. OAK_PLANKS, OAK_LOG,
       STONE_BRICKS, GLASS, GLASS_PANE, OAK_DOOR, TORCH, COBBLESTONE, SPRUCE_STAIRS.
     - You may append block states in brackets for orientation, e.g.
       SPRUCE_STAIRS[facing=north,half=bottom], OAK_LOG[axis=x], OAK_DOOR[half=lower].
+    - Fences, walls, glass panes and stair corners join their neighbours
+      automatically; you only need to set facing and half on stairs.
+    - To extend or match an existing building, study it with inspect_region first.
+      Never break blocks just to see what is behind them.
     - Hollow structures: fill_region the floor, then a hollow fill_region for the
       walls (or four thin fills), then the roof; then break_blocks for door/window gaps.
     - Clear vegetation/terrain with break_blocks if it is in the way (if allowed).

@@ -54,7 +54,7 @@ Standard Messages API tool-use loop, one task per `/bot task`:
 
 1. Seed message: the requesting player (with their position) + task text, instruction to
    observe first.
-2. `messages.create` with the 6 tool definitions, adaptive thinking, config'd effort, and
+2. `messages.create` with the 7 tool definitions, adaptive thinking, config'd effort, and
    the config'd system prompt.
 3. For each content block in the response:
    - `text` → broadcast as bot narration (config `bot.narrate`)
@@ -88,6 +88,7 @@ The transcript is append-only, which makes it a perfect prefix for the API's pro
 | `move_to` | `to: "x,y,z"` | Animated 0.6-blocks/tick teleport steps; ≤128 blocks per hop |
 | `fill_region` | `from`, `to`, `material`, `hollow?` | Cuboid fill (bottom-up); hollow = six-face shell; `AIR` clears; validated against radius + budget before anything is queued |
 | `place_blocks` | `blocks: ["x,y,z,MATERIAL[state]", ...]` | Validates material/state, world bounds, build radius, budget |
+| `inspect_region` | `from`, `to` | One character grid per Y layer plus a legend with direction/shape states; identical layers are collapsed; ≤12,000 blocks and ≤64 per side |
 | `break_blocks` | `blocks: ["x,y,z", ...]` | Same rails; bedrock excluded; can be disabled (`bot.allow-breaking`) |
 | `say` | `message` | Broadcasts as `<BotName>` |
 
@@ -99,6 +100,11 @@ Design choices:
 - **`fill_region` as a primitive.** Listing a 10×5×10 wall block-by-block costs the model
   ~500 lines of output; one `fill_region` call costs one. The tool is the higher-order
   abstraction over `place_blocks`: the model composes cuboids, the plugin expands them.
+- **Joins are computed, not simulated.** Blocks are written with physics off, so nothing falls
+  or pops off mid-build, which also skips the shape updates that join fences, panes, walls,
+  gates and stair corners. `BlockConnector` applies the vanilla joining rules after each batch.
+- **Chat text is cleaned in code** (`util/ChatText`), because the model still uses markdown now
+  and then when told not to. Closing text after a `say()` announcement is dropped as a repeat.
 - **Blocks already in the requested state are skipped** and do not count against the budget,
   so re-running a fill to "fix" a wall is nearly free.
 - **Run-length-encoded heightmap + grouped notable blocks** give the model a compact picture
@@ -131,6 +137,7 @@ Design choices:
 
 All enforced in `BotTools`/`BotManager`, configured in `config.yml`:
 
+- Joining touch-ups (below) are journaled for undo but do not count against the block budget
 - `bot.max-blocks-per-task` — combined place+fill+break budget of *changed* blocks, reset per task
 - `bot.max-build-radius` — sphere around the bot entity for any world edit
 - `bot.max-iterations` — hard cap on agent loop turns

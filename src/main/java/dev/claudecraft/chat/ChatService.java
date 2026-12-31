@@ -8,6 +8,7 @@ import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.ThinkingConfigAdaptive;
 import dev.claudecraft.ClaudeCraftPlugin;
 import dev.claudecraft.LlmService;
+import dev.claudecraft.util.ChatText;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
@@ -163,7 +164,7 @@ public final class ChatService {
         boolean broadcast = plugin.getConfig().getBoolean("chat.broadcast", false);
         String prefix = ChatColor.LIGHT_PURPLE + "[Claude] " + ChatColor.RESET;
         Bukkit.getScheduler().runTask(plugin, () -> {
-            for (String line : reply.split("\n")) {
+            for (String line : ChatText.plain(reply).split("\n")) {
                 if (line.isBlank()) {
                     continue;
                 }
