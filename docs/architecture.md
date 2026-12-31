@@ -104,6 +104,7 @@ Design choices:
 - **Joins are computed, not simulated.** Blocks are written with physics off, so nothing falls
   or pops off mid-build, which also skips the shape updates that join fences, panes, walls,
   gates and stair corners. `BlockConnector` applies the vanilla joining rules after each batch.
+  The same pass warns the model about blocks the game would drop, such as an unbacked ladder.
 - **Chat text is cleaned in code** (`util/ChatText`), because the model still uses markdown now
   and then when told not to. Closing text after a `say()` announcement is dropped as a repeat.
 - **Blocks already in the requested state are skipped** and do not count against the budget,

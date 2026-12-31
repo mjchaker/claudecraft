@@ -29,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The bot's skills: everything the agent can do in the world. Each tool is
@@ -774,6 +775,7 @@ public final class BotTools {
             return "ERROR: nothing to do. Issues: " + String.join("; ", errors) + ".";
         }
         int[] submitted = {0};
+        List<Block> unsupported = new ArrayList<>();
         CompletableFuture<Integer> pending = Sync.call(plugin, () -> {
             LivingEntity bot = manager.getBot();
             if (bot == null) {
@@ -824,7 +826,7 @@ public final class BotTools {
             }
             submitted[0] = edits.size();
             return editor.apply(w, edits, manager.blocksPerTick(), manager.undoEnabled() ? journal : null,
-                    true, loc, sound);
+                    unsupported, loc, sound);
         });
         if (pending == null) {
             return "ERROR: the bot entity no longer exists.";
@@ -834,7 +836,20 @@ public final class BotTools {
         if (changed > 0) {
             announced = false;
         }
-        return summary(verb, changed, submitted[0] - changed, errors);
+        return summary(verb, changed, submitted[0] - changed, errors) + unsupportedNote(unsupported);
+    }
+
+    /** Off the server thread, so it reads only the coordinates of the blocks. */
+    private static String unsupportedNote(List<Block> blocks) {
+        if (blocks.isEmpty()) {
+            return "";
+        }
+        String where = blocks.stream().limit(8)
+                .map(b -> b.getX() + "," + b.getY() + "," + b.getZ())
+                .collect(Collectors.joining("; "));
+        return " WARNING: " + blocks.size() + " block(s) here or next to these have nothing to hold them and will "
+                + "drop off (for example ladders, torches, doors or plants), at " + where
+                + (blocks.size() > 8 ? "; ..." : "") + ". Add the missing support or move them, unless you are about to.";
     }
 
     // ------------------------------------------------------------------

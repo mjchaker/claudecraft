@@ -48,14 +48,17 @@ final class BlockEditor {
      * state already matches are skipped and not counted. Returns the number of blocks
      * actually changed.
      *
-     * <p>With {@code join}, fences, panes, walls, gates and stairs in and next to the batch are
-     * then joined to their neighbours. Those touch-ups are journaled but not counted.
+     * <p>If {@code unsupported} is given, fences, panes, walls, gates and stairs in and next to
+     * the batch are then joined to their neighbours. Those touch-ups are journaled but not
+     * counted. Blocks there that the game would drop at the next update, such as a ladder
+     * without a wall behind it, are added to {@code unsupported}.
      *
      * @param journal  receives one {@link Change} per changed block; may be null
      * @param soundAt  where to play the placement sound each tick; may be null
      */
     CompletableFuture<Integer> apply(World world, List<Edit> edits, int perTick,
-                                     List<Change> journal, boolean join, Location soundAt, Sound sound) {
+                                     List<Change> journal, List<Block> unsupported,
+                                     Location soundAt, Sound sound) {
         CompletableFuture<Integer> done = new CompletableFuture<>();
         if (edits.isEmpty()) {
             done.complete(0);
@@ -65,7 +68,7 @@ final class BlockEditor {
         Iterator<Edit> it = edits.iterator();
         int[] changed = {0};
         String worldName = world.getName();
-        Set<Pos> touched = join ? new HashSet<>() : null;
+        Set<Pos> touched = unsupported != null ? new HashSet<>() : null;
 
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             int n = 0;
@@ -94,7 +97,7 @@ final class BlockEditor {
                 if (touched == null || touched.isEmpty()) {
                     done.complete(changed[0]);
                 } else {
-                    join(world, touched, journal, () -> done.complete(changed[0]));
+                    join(world, touched, journal, unsupported, () -> done.complete(changed[0]));
                 }
             }
         }, 0L, 1L);
@@ -108,10 +111,12 @@ final class BlockEditor {
         set.add(new Pos(e.x(), e.y(), e.z() + 1));
         set.add(new Pos(e.x(), e.y(), e.z() - 1));
         set.add(new Pos(e.x(), e.y() - 1, e.z()));
+        set.add(new Pos(e.x(), e.y() + 1, e.z()));
     }
 
     /** Top-down, because the shape of a wall depends on the wall above it. */
-    private void join(World world, Set<Pos> touched, List<Change> journal, Runnable whenDone) {
+    private void join(World world, Set<Pos> touched, List<Change> journal, List<Block> unsupported,
+                      Runnable whenDone) {
         List<Pos> ordered = new ArrayList<>(touched);
         ordered.sort(Comparator.comparingInt(Pos::y).reversed());
         Iterator<Pos> it = ordered.iterator();
@@ -119,11 +124,17 @@ final class BlockEditor {
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             for (int n = 0; it.hasNext() && n < JOINS_PER_TICK; n++) {
                 Pos p = it.next();
+                if (p.y() < world.getMinHeight() || p.y() >= world.getMaxHeight()) {
+                    continue;
+                }
+                Block block = world.getBlockAt(p.x(), p.y(), p.z());
+                if (!block.getType().isAir() && !block.getBlockData().isSupported(block)) {
+                    unsupported.add(block);
+                }
                 BlockData joined = BlockConnector.connected(world, p.x(), p.y(), p.z());
                 if (joined == null) {
                     continue;
                 }
-                Block block = world.getBlockAt(p.x(), p.y(), p.z());
                 if (journal != null) {
                     journal.add(new Change(worldName, p.x(), p.y(), p.z(), block.getBlockData()));
                 }

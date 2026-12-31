@@ -168,7 +168,7 @@ public final class BotManager {
         undoRunning = true;
         LivingEntity bot = getBot();
         Location soundAt = bot == null ? null : bot.getLocation();
-        editor.apply(world, edits, blocksPerTick(), null, false, soundAt, Sound.BLOCK_STONE_BREAK)
+        editor.apply(world, edits, blocksPerTick(), null, null, soundAt, Sound.BLOCK_STONE_BREAK)
                 .whenComplete((count, error) -> {
                     undoRunning = false;
                     if (error != null) {
